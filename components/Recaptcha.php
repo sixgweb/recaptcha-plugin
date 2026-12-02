@@ -25,6 +25,16 @@ class Recaptcha extends ComponentBase
      */
     public const SESSION_PASS_TTL = 600;
 
+    /**
+     * Seconds a token verified with Google may be re-posted in the same session.
+     */
+    public const VERIFIED_TOKEN_TTL = 600;
+
+    /**
+     * Session key holding hashes of verified tokens, mapped to when they were verified.
+     */
+    protected const VERIFIED_TOKENS_SESSION_KEY = 'sixgweb.recaptcha.verifiedTokens';
+
     protected $model;
     protected $passed = false;
     protected $version;
@@ -351,7 +361,8 @@ class Recaptcha extends ComponentBase
 
         $tokenHash = hash('sha256', $value);
 
-        if (isset(static::$verifiedTokens[$tokenHash])) {
+        if (isset(static::$verifiedTokens[$tokenHash]) || $this->isTokenVerifiedInSession($tokenHash)) {
+            static::$verifiedTokens[$tokenHash] = true;
             $this->passed = true;
             return true;
         }
@@ -369,6 +380,7 @@ class Recaptcha extends ComponentBase
 
         if ($response->isSuccess()) {
             static::$verifiedTokens[$tokenHash] = true;
+            $this->rememberVerifiedToken($tokenHash);
             $this->passed = true;
             Event::fire('sixgweb.recaptcha.passed', [$this]);
             return true;
@@ -406,6 +418,40 @@ class Recaptcha extends ComponentBase
         $action = preg_replace('/[^a-z]/i', '', $handler);
 
         return $action !== '' ? $action : 'submit';
+    }
+
+    /**
+     * Whether this session already verified the token with Google within VERIFIED_TOKEN_TTL.
+     * Lets a follow-up request re-post the same token, e.g. the payment step re-submitting
+     * a form, since Google rejects a token it has already verified (timeout-or-duplicate).
+     *
+     * @param string $tokenHash
+     * @return bool
+     */
+    protected function isTokenVerifiedInSession(string $tokenHash): bool
+    {
+        $verifiedAt = Session::get(static::VERIFIED_TOKENS_SESSION_KEY, [])[$tokenHash] ?? null;
+
+        return is_int($verifiedAt) && (time() - $verifiedAt) <= static::VERIFIED_TOKEN_TTL;
+    }
+
+    /**
+     * Store a verified token hash in the session, dropping expired entries.
+     *
+     * @param string $tokenHash
+     * @return void
+     */
+    protected function rememberVerifiedToken(string $tokenHash): void
+    {
+        $now = time();
+        $tokens = array_filter(
+            (array) Session::get(static::VERIFIED_TOKENS_SESSION_KEY, []),
+            fn ($verifiedAt) => is_int($verifiedAt) && ($now - $verifiedAt) <= static::VERIFIED_TOKEN_TTL
+        );
+
+        $tokens[$tokenHash] = $now;
+
+        Session::put(static::VERIFIED_TOKENS_SESSION_KEY, $tokens);
     }
 
     /**
