@@ -2,3 +2,4 @@
 1.0.2: Add passed event and access to bound model
 1.0.3: License and readme creation
 1.0.4: Single-use session passes, verified tokens for model-less integrations, v3 hostname/action checks, scripts only on reCaptcha pages
+1.0.5: Check for recaptcha component on page and layout before adding dynamically

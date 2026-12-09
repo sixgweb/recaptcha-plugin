@@ -102,7 +102,27 @@ class Recaptcha extends ComponentBase
     public function init(): void
     {
         $this->prepareVars();
-        $this->addScripts();
+
+        //The page already loaded the scripts. Adding them during an AJAX request returns them
+        //in a loadAssets op, and the framework only dedupes scripts in <head>, so themes that
+        //output {% scripts %} at the end of <body> would load them (and Google's api.js) twice.
+        if (!$this->isAjaxRequest()) {
+            $this->addScripts();
+        }
+    }
+
+    /**
+     * Whether the current request is a CMS AJAX handler request.
+     *
+     * @return bool
+     */
+    protected function isAjaxRequest(): bool
+    {
+        if ($this->controller && method_exists($this->controller, 'getAjaxHandler')) {
+            return (bool) $this->controller->getAjaxHandler();
+        }
+
+        return Request::ajax();
     }
 
     /**

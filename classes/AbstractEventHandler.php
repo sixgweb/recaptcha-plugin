@@ -108,16 +108,9 @@ abstract class AbstractEventHandler
         }
 
         $find = $this->getRecaptchaComponentClass();
-        $recaptchaComponent = null;
+        $recaptchaComponent = $this->findDeclaredRecaptchaComponent($component, $find);
 
-        foreach ($component->getPage()->components as $pageComponent) {
-            if (get_class($pageComponent) == $find) {
-                $recaptchaComponent = $pageComponent;
-                break;
-            }
-        }
-
-        //No recaptcha component found on the page, add it dynamically
+        //No recaptcha component declared on the page or layout, add it dynamically
         if (!$recaptchaComponent) {
             $recaptchaComponent = $component->addComponent($find, 'recaptchaAliased', $this->getComponentProperties($component));
         }
@@ -127,6 +120,30 @@ abstract class AbstractEventHandler
         }
 
         return $recaptchaComponent;
+    }
+
+    /**
+     * Find a recaptcha component declared on the page or its layout. Forms are often
+     * placed in a layout, and components declared there are not in the page's list,
+     * which led to a second "recaptchaAliased" instance with its own session key.
+     *
+     * @param \Cms\Classes\ComponentBase $component
+     * @param string $class
+     * @return \Sixgweb\Recaptcha\Components\Recaptcha|null
+     */
+    protected function findDeclaredRecaptchaComponent($component, string $class)
+    {
+        $controller = $component->getController();
+
+        foreach ([$controller->getPage(), $controller->getLayout()] as $template) {
+            foreach ($template->components ?? [] as $templateComponent) {
+                if (get_class($templateComponent) === $class) {
+                    return $templateComponent;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
