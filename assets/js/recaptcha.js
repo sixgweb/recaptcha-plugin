@@ -107,6 +107,12 @@ var initRecaptchas = () => {
         if (recaptcha.dataset.recaptchaLoaded === 'true') {
             return;
         }
+
+        //Google's loader defines grecaptcha before render() exists. Leave the widget unmarked,
+        //recaptchaOnLoad runs this again once the library is ready.
+        if (!isRecaptchaV3(recaptcha) && typeof grecaptcha.render !== 'function') {
+            return;
+        }
         recaptcha.dataset.recaptchaLoaded = 'true';
 
         //Google auto-renders v2 widgets present at page load; render ones added later by AJAX
